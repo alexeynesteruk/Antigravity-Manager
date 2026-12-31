@@ -20,13 +20,13 @@
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.0",
     "@lobehub/fluent-emoji": "^4.1.0",
-    "@lobehub/icons": "^5.19.3",
+    "@lobehub/icons": "5.22.0",
     "@lobehub/ui": "^4.33.4",
     "@tanstack/react-virtual": "^3.13.18",
-    "@tauri-apps/api": "^2",
+    "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-autostart": "^2.5.1",
-    "@tauri-apps/plugin-dialog": "^2.6.0",
-    "@tauri-apps/plugin-fs": "^2.4.5",
+    "@tauri-apps/plugin-dialog": "^2.8.4",
+    "@tauri-apps/plugin-fs": "^2.7.1",
     "@tauri-apps/plugin-opener": "^2",
     "@tauri-apps/plugin-process": "^2.3.1",
     "@tauri-apps/plugin-updater": "^2.9.0",
@@ -36,7 +36,7 @@
     "daisyui": "^5.5.13",
     "date-fns": "^4.1.0",
     "framer-motion": "^11.13.1",
-    "i18next": "^25.7.2",
+    "i18next": "^26.7.2",
     "i18next-browser-languagedetector": "^8.2.0",
     "lucide-react": "^0.561.0",
     "react": "^19.1.0",
@@ -51,7 +51,7 @@
   },
   "devDependencies": {
     "@tailwindcss/container-queries": "^0.1.1",
-    "@tauri-apps/cli": "^2.12.0",
+    "@tauri-apps/cli": "^2.12.6",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
@@ -59,8 +59,9 @@
     "postcss": "^8.5.28",
     "tailwindcss": "^3.4.19",
     "typescript": "~5.8.3",
-    "vite": "^7.3.6",
-    "vitepress": "^1.6.4",
-    "vue": "^3.5.27"
+    "vite": "^7.3.6"
+  },
+  "overrides": {
+    "katex": "0.19.6"
   }
 }
