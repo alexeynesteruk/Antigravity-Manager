@@ -939,7 +939,12 @@ pub(crate) fn account_reference_at(path: &Path) -> Result<Option<VaultRef>, Stri
     match std::fs::read(path) {
         Ok(raw) => {
             let mut parser = serde_json::Deserializer::from_slice(&raw);
-            reference(&Value::deserialize(&mut parser).map_err(|_| "Invalid account metadata")?)
+            let document = Value::deserialize(&mut parser).map_err(|_| "Invalid account metadata")?;
+            let reference = reference(&document)?;
+            if let Some(reference) = &reference {
+                validate_reference(ACCOUNT_SCOPE, reference)?;
+            }
+            Ok(reference)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("Failed to read credential reference: {error}")),

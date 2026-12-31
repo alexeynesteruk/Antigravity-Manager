@@ -3823,15 +3823,10 @@ fn remove_account_credential_file_using(
     let _file_write = lock
         .lock()
         .map_err(|_| "Account file lock is unavailable")?;
-    let reference = match crate::modules::credential_store::account_reference_at(path) {
-        Ok(reference) => reference,
-        Err(error) => {
-            crate::modules::logger::log_warn(&format!(
-                "Could not recover retired credential reference: {error}"
-            ));
-            None
-        }
-    };
+    // The file can be the only record of the native credential generation.
+    // Keep it for recovery if we cannot determine what needs to be retired.
+    let reference = crate::modules::credential_store::account_reference_at(path)
+        .map_err(|error| format!("Account file retained for credential recovery: {error}"))?;
     match fs::remove_file(path) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -7227,6 +7222,24 @@ mod account_credential_store_tests {
             load_account(&initial.id).unwrap().token.refresh_token,
             "explicit-refresh"
         );
+    }
+
+    #[test]
+    fn invalid_credential_metadata_is_preserved_for_recovery() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("damaged.json");
+        for contents in [
+            r#"{"credential_store":"#,
+            r#"{"credential_store":{"version":1}}"#,
+            r#"{"credential_store":{"version":1,"generation":"invalid","parts":1,"digest":"invalid"}}"#,
+        ] {
+            fs::write(&path, contents).unwrap();
+            let result = remove_account_credential_file_using("damaged", &path, |_| {
+                panic!("an unverified reference must not reach native cleanup")
+            });
+            assert!(result.is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), contents);
+        }
     }
 
     #[test]
