@@ -2117,7 +2117,10 @@ async fn admin_save_config(
     Json(payload): Json<SaveConfigWrapper>,
 ) -> Result<impl IntoResponse, (StatusCode, Json<ErrorResponse>)> {
     let new_config = payload.config;
-    state.token_manager.safety_controller().map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR,Json(ErrorResponse {error})))?.configure(new_config.proxy.account_safety.clone());
+    let safety = state
+        .token_manager
+        .safety_controller()
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, Json(ErrorResponse { error })))?;
     // 1. 持久化
     config::save_app_config(&new_config).map_err(|e| {
         (
@@ -2125,6 +2128,9 @@ async fn admin_save_config(
             Json(ErrorResponse { error: e }),
         )
     })?;
+
+    // Rejected settings must leave the active request limits unchanged.
+    safety.configure(new_config.proxy.account_safety.clone());
 
     // 2. 热更新内存状态
     // 这里我们直接复用内部组件的 update 方法
@@ -5424,12 +5430,28 @@ pub(crate) mod config_reload_tests {
     }
 
     #[tokio::test]
+    async fn rejected_web_config_keeps_live_safety_policy() {
+        let _dir = crate::proxy::monitor::prompt_log_tests::TestDataDir::new();
+        let state = test_state();
+        let controller = state.token_manager.safety_controller().unwrap();
+        let previous = controller.config().unwrap().client_requests_per_minute;
+        let mut config = config::load_app_config().unwrap();
+        config.proxy.account_safety.client_requests_per_minute = previous.saturating_add(1);
+        config.proxy.bind_address = Some("invalid-host".into());
+
+        let result = admin_save_config(State(state), Json(SaveConfigWrapper { config })).await;
+        assert!(result.is_err());
+        assert_eq!(controller.config().unwrap().client_requests_per_minute, previous);
+    }
+
+    #[tokio::test]
     async fn saving_web_config_updates_live_state_and_pool_bindings() {
         let _dir = crate::proxy::monitor::prompt_log_tests::TestDataDir::new();
         let _ = config::load_app_config().unwrap();
         let mut config = config::load_app_config().unwrap();
         let state = test_state();
         config.proxy.only_raw_quota_models = true;
+        config.proxy.account_safety.client_requests_per_minute = 37;
         config.proxy.user_agent_override =
             Some("antigravity/hub/9.99.0 integration-reload-test".into());
         config.proxy.capture_health_logs = true;
@@ -5456,6 +5478,11 @@ pub(crate) mod config_reload_tests {
             .await
             .unwrap();
         assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+        let safety = state.token_manager.safety_controller().unwrap();
+        assert_eq!(
+            safety.config().unwrap().client_requests_per_minute,
+            config.proxy.account_safety.effective().client_requests_per_minute
+        );
         assert!(*state.only_raw_quota_models.read().await);
         assert!(state.debug_logging.read().await.enabled);
         assert!(state
