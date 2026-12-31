@@ -2,6 +2,13 @@
 
 > Complete version history for Antigravity Tools. Return to project home at [README.md](README.md).
 
+## Unreleased fork changes
+
+- Set `API_KEY` before running Compose. The sample keys are gone. Set a separate `WEB_PASSWORD` to restrict dashboard access. See [Docker setup](docker/README.md#credentials-and-local-builds) for credential storage and upgrade requirements.
+- A rejected Web UI settings save leaves the active request limits unchanged. If account cleanup cannot recover a valid credential reference, it keeps the metadata file for recovery and reports the failure.
+- Settings, account, dashboard and token statistics controls now identify their labels and selected states to assistive technology. Thanks to @chenxiaokeng666-prog for upstream PRs #4182, #4183, #4208, #4209, #4219 and #4220.
+- Updated Tauri, bundled SQLite, frontend dependencies and the Node.js 24 image builder. Removed unused VitePress and Vue tooling. CI now tracks npm configuration and translations embedded in Rust.
+
 *   **Version History**:
     *   **v5.0.4-beta.5 (2026-11-08)**:
         -   **[Multi-Turn Prefix Stability & Multi-Turn KV Cache Preservation] (PR #3889, Ref #3764, #3769, #3867, Thanks to @mclinyeshi, @cubelikeplayDaniel)**:

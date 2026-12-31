@@ -2,6 +2,13 @@
 
 > 完整版本历史记录。返回项目主页请查看 [README_ZH.md](README_ZH.md) | [English Changelog](CHANGELOG.md)。
 
+## 本分支尚未发布的变更
+
+- 启动 Compose 前请设置 `API_KEY`，示例密钥已移除。建议另设 `WEB_PASSWORD` 以限制管理界面的访问权限。凭据存储和升级要求详见 [Docker 指南](docker/README.md#credentials-and-local-builds)。
+- 管理界面保存配置失败时，当前请求限额保持不变。清理账号时若无法读取有效的凭据引用，会保留元数据文件以便恢复，并报告清理失败。
+- 设置、账号、仪表盘和用量统计页面的控件向辅助技术提供标签和选中状态。感谢 @chenxiaokeng666-prog 的上游 PR #4182、#4183、#4208、#4209、#4219 和 #4220。
+- 更新 Tauri、内置 SQLite 和前端依赖，镜像构建使用 Node.js 24，移除未使用的 VitePress 与 Vue 工具。CI 现已覆盖 npm 配置和 Rust 内嵌的翻译文件。
+
 *   **版本演进**:
     *   **v5.0.4-beta.5 (2026-11-08)**:
         -   **[跨轮次前缀稳定性与多轮会话 KV 缓存保护] (PR #3889, Ref #3764, #3769, #3867, Thanks to @mclinyeshi, @cubelikeplayDaniel)**:
