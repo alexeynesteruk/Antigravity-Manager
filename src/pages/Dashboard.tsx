@@ -424,6 +424,7 @@ function Dashboard() {
                             <button
                                 type="button"
                                 onClick={() => setQuotaView('weighted')}
+                                aria-pressed={quotaView === 'weighted'}
                                 className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
                                     quotaView === 'weighted'
                                         ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-300 shadow-sm font-bold dark:border dark:border-white/[0.12]'
@@ -437,6 +438,7 @@ function Dashboard() {
                             <button
                                 type="button"
                                 onClick={() => setQuotaView('5h')}
+                                aria-pressed={quotaView === '5h'}
                                 className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
                                     quotaView === '5h'
                                         ? 'bg-white dark:bg-zinc-800 text-emerald-600 dark:text-emerald-300 shadow-sm font-bold dark:border dark:border-white/[0.12]'
@@ -450,6 +452,7 @@ function Dashboard() {
                             <button
                                 type="button"
                                 onClick={() => setQuotaView('weekly')}
+                                aria-pressed={quotaView === 'weekly'}
                                 className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
                                     quotaView === 'weekly'
                                         ? 'bg-white dark:bg-zinc-800 text-teal-600 dark:text-teal-300 shadow-sm font-bold dark:border dark:border-white/[0.12]'
@@ -660,6 +663,7 @@ function Dashboard() {
                                             <button
                                                 type="button"
                                                 onClick={() => setQuotaView('5h')}
+                                                aria-pressed={quotaView === '5h'}
                                                 className={`p-2 rounded-xl border text-left transition-all duration-200 cursor-pointer ${
                                                     quotaView === '5h'
                                                         ? 'bg-emerald-500/10 border-emerald-500/30 dark:bg-emerald-500/20 dark:border-emerald-500/50 shadow-xs'
@@ -686,6 +690,7 @@ function Dashboard() {
                                             <button
                                                 type="button"
                                                 onClick={() => setQuotaView('weekly')}
+                                                aria-pressed={quotaView === 'weekly'}
                                                 className={`p-2 rounded-xl border text-left transition-all duration-200 cursor-pointer ${
                                                     quotaView === 'weekly'
                                                         ? 'bg-teal-500/10 border-teal-500/30 dark:bg-teal-500/20 dark:border-teal-500/50 shadow-xs'
@@ -767,6 +772,7 @@ function Dashboard() {
                                             <button
                                                 type="button"
                                                 onClick={() => setQuotaView('5h')}
+                                                aria-pressed={quotaView === '5h'}
                                                 className={`p-2 rounded-xl border text-left transition-all duration-200 cursor-pointer ${
                                                     quotaView === '5h'
                                                         ? 'bg-cyan-500/10 border-cyan-500/30 dark:bg-cyan-500/20 dark:border-cyan-500/50 shadow-xs'
@@ -793,6 +799,7 @@ function Dashboard() {
                                             <button
                                                 type="button"
                                                 onClick={() => setQuotaView('weekly')}
+                                                aria-pressed={quotaView === 'weekly'}
                                                 className={`p-2 rounded-xl border text-left transition-all duration-200 cursor-pointer ${
                                                     quotaView === 'weekly'
                                                         ? 'bg-indigo-500/10 border-indigo-500/30 dark:bg-indigo-500/20 dark:border-indigo-500/50 shadow-xs'
