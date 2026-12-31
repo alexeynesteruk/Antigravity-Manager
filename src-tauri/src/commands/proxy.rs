@@ -284,7 +284,9 @@ pub async fn ensure_admin_server(
     // [NEW] 加载账号数据，否则管理界面统计为 0
     let _ = token_manager.load_accounts().await;
 
-    token_manager.safety_controller()?.configure(config.account_safety.clone());
+    token_manager
+        .safety_controller()?
+        .configure(config.account_safety.clone());
     let (axum_server, server_handle) = match crate::proxy::AxumServer::start(
         config.get_bind_address().to_string(),
         config.port,
@@ -839,23 +841,36 @@ pub async fn clear_all_proxy_rate_limits(
     }
 }
 
-fn configured_safety_controller() -> Result<Arc<crate::proxy::pipeline::admission::SafetyController>, String> {
+fn configured_safety_controller(
+) -> Result<Arc<crate::proxy::pipeline::admission::SafetyController>, String> {
     crate::proxy::pipeline::admission::global_controller()
 }
 
 #[tauri::command]
-pub async fn get_account_safety_status() -> Result<crate::proxy::pipeline::admission::SafetyStatus,String> {
-    tokio::task::spawn_blocking(|| configured_safety_controller()?.status()).await.map_err(|_| "Safety worker unavailable".to_string())?
+pub async fn get_account_safety_status(
+) -> Result<crate::proxy::pipeline::admission::SafetyStatus, String> {
+    tokio::task::spawn_blocking(|| configured_safety_controller()?.status())
+        .await
+        .map_err(|_| "Safety worker unavailable".to_string())?
 }
 
 #[tauri::command]
-pub async fn resume_account_safety(generation: u64, acknowledged: bool) -> Result<crate::proxy::pipeline::admission::SafetyStatus,String> {
-    tokio::task::spawn_blocking(move || configured_safety_controller()?.resume(generation,acknowledged)).await.map_err(|_| "Safety worker unavailable".to_string())?
+pub async fn resume_account_safety(
+    generation: u64,
+    acknowledged: bool,
+) -> Result<crate::proxy::pipeline::admission::SafetyStatus, String> {
+    tokio::task::spawn_blocking(move || {
+        configured_safety_controller()?.resume(generation, acknowledged)
+    })
+    .await
+    .map_err(|_| "Safety worker unavailable".to_string())?
 }
 
 #[tauri::command]
-pub async fn halt_account_safety() -> Result<(),String> {
-    tokio::task::spawn_blocking(|| configured_safety_controller()?.halt("OPERATOR_STOP")).await.map_err(|_| "Safety worker unavailable".to_string())?
+pub async fn halt_account_safety() -> Result<(), String> {
+    tokio::task::spawn_blocking(|| configured_safety_controller()?.halt("OPERATOR_STOP"))
+        .await
+        .map_err(|_| "Safety worker unavailable".to_string())?
 }
 
 /// 触发所有代理的健康检查，并返回更新后的配置

@@ -45,11 +45,11 @@ use super::common::{
 };
 use crate::modules::account;
 use crate::proxy::common::client_adapter::CLIENT_ADAPTERS; // [NEW] Adapter Registry
+use crate::proxy::pipeline::image_outputs::BoundedJoinSet;
 use crate::proxy::session_manager::SessionManager;
 use axum::http::HeaderMap;
 use std::collections::VecDeque;
 use std::io;
-use crate::proxy::pipeline::image_outputs::BoundedJoinSet;
 use tokio::time::Duration;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2784,7 +2784,10 @@ pub async fn handle_chat_completions(
         {
             Ok(r) => r,
             Err(e) => {
-                if let Some(response) = crate::proxy::pipeline::admission::response_from_encoded(&e) { return Ok(response); }
+                if let Some(response) = crate::proxy::pipeline::admission::response_from_encoded(&e)
+                {
+                    return Ok(response);
+                }
                 last_error = e.clone();
                 drop(image_permit.take());
                 // 终态（首字节 / 上传 / 全局预算 / 重放上限）都不是账号故障：
@@ -5010,7 +5013,10 @@ pub async fn handle_completions(
         {
             Ok(r) => r,
             Err(e) => {
-                if let Some(response) = crate::proxy::pipeline::admission::response_from_encoded(&e) { return response; }
+                if let Some(response) = crate::proxy::pipeline::admission::response_from_encoded(&e)
+                {
+                    return response;
+                }
                 last_error = e.clone();
                 // 终态（首字节 / 上传 / 全局预算 / 重放上限）都不是账号故障：
                 // 不冷却、不跨账号重放；判定、状态码与观测统一由 pipeline::terminal 给出。
@@ -6610,7 +6616,8 @@ pub async fn handle_images_generations_internal(
             let mut last_error = String::new();
             let mut force_rotate = false;
             let mut retry_state = RequestRetryState::default();
-            let mut retry_credentials: Option<crate::proxy::token_manager::LeasedCredentials> = None;
+            let mut retry_credentials: Option<crate::proxy::token_manager::LeasedCredentials> =
+                None;
             let mut failure_statuses = FailureStatusTracker::default();
             let mut used_attempts = 0;
 
@@ -6732,15 +6739,33 @@ pub async fn handle_images_generations_internal(
                             last_error = format!("Upstream error {}: {}", status, err_text);
                             match crate::proxy::pipeline::budget::scope_optional(
                                 request_budget.clone(),
-                                handle_upstream_account_safety(&token_manager, &mut retry_state, &account_id, &access_token, status_code, &err_text),
-                            ).await {
+                                handle_upstream_account_safety(
+                                    &token_manager,
+                                    &mut retry_state,
+                                    &account_id,
+                                    &access_token,
+                                    status_code,
+                                    &err_text,
+                                ),
+                            )
+                            .await
+                            {
                                 AccountSafetyAction::Continue => {}
                                 AccountSafetyAction::RetrySame(refreshed) => {
-                                    retry_credentials = Some((refreshed, project_id.clone(), email.clone(), account_id.clone(), 0, session_lease.clone()));
+                                    retry_credentials = Some((
+                                        refreshed,
+                                        project_id.clone(),
+                                        email.clone(),
+                                        account_id.clone(),
+                                        0,
+                                        session_lease.clone(),
+                                    ));
                                     force_rotate = false;
                                     continue;
                                 }
-                                AccountSafetyAction::Stop(failure) => return Err((StatusCode::BAD_REQUEST, failure.encoded())),
+                                AccountSafetyAction::Stop(failure) => {
+                                    return Err((StatusCode::BAD_REQUEST, failure.encoded()))
+                                }
                             }
 
                             let strategy = (status_code == 429).then(|| {
@@ -6753,11 +6778,12 @@ pub async fn handle_images_generations_internal(
                                 )
                             });
                             // 统一流水线限流裁决：500/503等服务异常绝不打入限流
-                            let classification = crate::proxy::pipeline::UpstreamClassification::classify(
-                                status_code,
-                                &err_text,
-                                retry_after.as_deref(),
-                            );
+                            let classification =
+                                crate::proxy::pipeline::UpstreamClassification::classify(
+                                    status_code,
+                                    &err_text,
+                                    retry_after.as_deref(),
+                                );
                             if classification.abandons_sticky_account() {
                                 token_manager.abandon_session_lease(&mut session_lease);
                             }
@@ -6859,11 +6885,10 @@ pub async fn handle_images_generations_internal(
                                 if response_has_inline_image_data(&json) {
                                     token_manager.commit_session_lease(&mut session_lease);
                                     token_manager.mark_account_success(&account_id);
-                                    token_manager
-                                        .clear_persisted_live_limit(
-                                            &account_id,
-                                            Some(&model_to_use),
-                                        );
+                                    token_manager.clear_persisted_live_limit(
+                                        &account_id,
+                                        Some(&model_to_use),
+                                    );
                                     return Ok((json, email));
                                 }
 
@@ -6897,7 +6922,18 @@ pub async fn handle_images_generations_internal(
                         }
                     }
                     Err(e) => {
-                        if let Some(error) = crate::proxy::pipeline::admission::error_from_encoded(&e) { return Err((if error.retry_after > 0 { StatusCode::TOO_MANY_REQUESTS } else { StatusCode::BAD_REQUEST }, error.encoded())); }
+                        if let Some(error) =
+                            crate::proxy::pipeline::admission::error_from_encoded(&e)
+                        {
+                            return Err((
+                                if error.retry_after > 0 {
+                                    StatusCode::TOO_MANY_REQUESTS
+                                } else {
+                                    StatusCode::BAD_REQUEST
+                                },
+                                error.encoded(),
+                            ));
+                        }
                         // 终态（首字节 / 上传 / 全局预算 / 重放上限）都不是账号故障：
                         // 不轮换账号、不重复上传同一份 body（图片同样受预算与重放护栏约束）
                         if let Some(handling) = crate::proxy::pipeline::terminal::apply_terminal(
@@ -6991,7 +7027,18 @@ pub async fn handle_images_generations_internal(
                     }
                 }
                 Err((status, e)) => {
-                    if let Some(error) = crate::proxy::pipeline::admission::error_from_encoded(&e) { tasks.abort_all(); return Err((if error.retry_after > 0 { StatusCode::TOO_MANY_REQUESTS } else { StatusCode::BAD_REQUEST }, error.encoded(), None)); }
+                    if let Some(error) = crate::proxy::pipeline::admission::error_from_encoded(&e) {
+                        tasks.abort_all();
+                        return Err((
+                            if error.retry_after > 0 {
+                                StatusCode::TOO_MANY_REQUESTS
+                            } else {
+                                StatusCode::BAD_REQUEST
+                            },
+                            error.encoded(),
+                            None,
+                        ));
+                    }
                     if crate::proxy::handlers::common::is_account_attention_error(&e) {
                         tasks.abort_all();
                         return Err((StatusCode::BAD_REQUEST, e, None));
@@ -7050,7 +7097,9 @@ pub async fn handle_images_generations_internal(
 
     // [FIX] 图像生成成功后触发配额刷新 (Issue #1995)
     crate::proxy::pipeline::admission::spawn_scoped(async move {
-        let _ = crate::proxy::pipeline::admission::run_automatic(account::refresh_all_quotas_logic()).await;
+        let _ =
+            crate::proxy::pipeline::admission::run_automatic(account::refresh_all_quotas_logic())
+                .await;
     });
 
     let email_header = used_email.unwrap_or_default();
@@ -7132,10 +7181,12 @@ pub async fn handle_images_edits(
                 .await
                 .map_err(|e| (StatusCode::BAD_REQUEST, format!("Prompt read error: {}", e)))?;
         } else if name == "n" {
-            let value = field
-                .text()
-                .await
-                .map_err(|error| (StatusCode::BAD_REQUEST, format!("Image count read error: {error}")))?;
+            let value = field.text().await.map_err(|error| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    format!("Image count read error: {error}"),
+                )
+            })?;
             n = output_policy
                 .multipart_count(&value)
                 .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
@@ -7236,7 +7287,11 @@ pub async fn handle_images_edits(
     if let Some(s) = style {
         final_prompt.push_str(&format!(", style: {}", s));
     }
-    let contents_parts = Arc::new(build_image_contents(final_prompt, &input_images, mask_data.as_ref()));
+    let contents_parts = Arc::new(build_image_contents(
+        final_prompt,
+        &input_images,
+        mask_data.as_ref(),
+    ));
 
     // 4. 并发发送请求
     // 注意：不再在外部获取 Token，而是移入 Task 内部
@@ -7266,7 +7321,8 @@ pub async fn handle_images_edits(
             let mut last_error = String::new();
             let mut force_rotate = false;
             let mut retry_state = RequestRetryState::default();
-            let mut retry_credentials: Option<crate::proxy::token_manager::LeasedCredentials> = None;
+            let mut retry_credentials: Option<crate::proxy::token_manager::LeasedCredentials> =
+                None;
             let mut failure_statuses = FailureStatusTracker::default();
             let mut used_attempts = 0;
 
@@ -7299,7 +7355,15 @@ pub async fn handle_images_edits(
                             )
                             .await
                         {
-                            Ok((access_token, project_id, email, account_id, wait_ms, permit, lease)) => {
+                            Ok((
+                                access_token,
+                                project_id,
+                                email,
+                                account_id,
+                                wait_ms,
+                                permit,
+                                lease,
+                            )) => {
                                 image_permit = Some(permit);
                                 (access_token, project_id, email, account_id, wait_ms, lease)
                             }
@@ -7358,15 +7422,33 @@ pub async fn handle_images_edits(
                             last_error = format!("Upstream error {}: {}", status, err_text);
                             match crate::proxy::pipeline::budget::scope_optional(
                                 request_budget.clone(),
-                                handle_upstream_account_safety(&token_manager, &mut retry_state, &account_id, &access_token, status_code, &err_text),
-                            ).await {
+                                handle_upstream_account_safety(
+                                    &token_manager,
+                                    &mut retry_state,
+                                    &account_id,
+                                    &access_token,
+                                    status_code,
+                                    &err_text,
+                                ),
+                            )
+                            .await
+                            {
                                 AccountSafetyAction::Continue => {}
                                 AccountSafetyAction::RetrySame(refreshed) => {
-                                    retry_credentials = Some((refreshed, project_id.clone(), email.clone(), account_id.clone(), 0, session_lease.clone()));
+                                    retry_credentials = Some((
+                                        refreshed,
+                                        project_id.clone(),
+                                        email.clone(),
+                                        account_id.clone(),
+                                        0,
+                                        session_lease.clone(),
+                                    ));
                                     force_rotate = false;
                                     continue;
                                 }
-                                AccountSafetyAction::Stop(failure) => return Err((StatusCode::BAD_REQUEST, failure.encoded())),
+                                AccountSafetyAction::Stop(failure) => {
+                                    return Err((StatusCode::BAD_REQUEST, failure.encoded()))
+                                }
                             }
 
                             let strategy = (status_code == 429).then(|| {
@@ -7517,7 +7599,18 @@ pub async fn handle_images_edits(
                         }
                     }
                     Err(e) => {
-                        if let Some(error) = crate::proxy::pipeline::admission::error_from_encoded(&e) { return Err((if error.retry_after > 0 { StatusCode::TOO_MANY_REQUESTS } else { StatusCode::BAD_REQUEST }, error.encoded())); }
+                        if let Some(error) =
+                            crate::proxy::pipeline::admission::error_from_encoded(&e)
+                        {
+                            return Err((
+                                if error.retry_after > 0 {
+                                    StatusCode::TOO_MANY_REQUESTS
+                                } else {
+                                    StatusCode::BAD_REQUEST
+                                },
+                                error.encoded(),
+                            ));
+                        }
                         // 终态（首字节 / 上传 / 全局预算 / 重放上限）都不是账号故障：
                         // 不轮换账号、不重复上传同一份 body（图片同样受预算与重放护栏约束）
                         if let Some(handling) = crate::proxy::pipeline::terminal::apply_terminal(
@@ -7608,7 +7701,17 @@ pub async fn handle_images_edits(
                     }
                 }
                 Err((status, e)) => {
-                    if let Some(error) = crate::proxy::pipeline::admission::error_from_encoded(&e) { tasks.abort_all(); return Err((if error.retry_after > 0 { StatusCode::TOO_MANY_REQUESTS } else { StatusCode::BAD_REQUEST }, error.encoded())); }
+                    if let Some(error) = crate::proxy::pipeline::admission::error_from_encoded(&e) {
+                        tasks.abort_all();
+                        return Err((
+                            if error.retry_after > 0 {
+                                StatusCode::TOO_MANY_REQUESTS
+                            } else {
+                                StatusCode::BAD_REQUEST
+                            },
+                            error.encoded(),
+                        ));
+                    }
                     if crate::proxy::handlers::common::is_account_attention_error(&e) {
                         tasks.abort_all();
                         return Err((StatusCode::BAD_REQUEST, e));
@@ -7664,7 +7767,9 @@ pub async fn handle_images_edits(
     });
 
     crate::proxy::pipeline::admission::spawn_scoped(async move {
-        let _ = crate::proxy::pipeline::admission::run_automatic(account::refresh_all_quotas_logic()).await;
+        let _ =
+            crate::proxy::pipeline::admission::run_automatic(account::refresh_all_quotas_logic())
+                .await;
     });
 
     let email_header = used_email.unwrap_or_default();
@@ -7900,12 +8005,31 @@ async fn handle_websocket_session(
         let client = crate::proxy::middleware::admission::client_id(identity.as_ref(), false);
         let safety = match state.token_manager.safety_controller() {
             Ok(safety) => safety,
-            Err(_) => { let _ = socket.send(Message::Text(crate::proxy::pipeline::admission::AdmissionError::unavailable().encoded())).await; continue; }
+            Err(_) => {
+                let _ = socket
+                    .send(Message::Text(
+                        crate::proxy::pipeline::admission::AdmissionError::unavailable().encoded(),
+                    ))
+                    .await;
+                continue;
+            }
         };
-        let admission = tokio::task::spawn_blocking(move || safety.admit(&client,chrono::Utc::now().timestamp())).await;
+        let admission = tokio::task::spawn_blocking(move || {
+            safety.admit(&client, chrono::Utc::now().timestamp())
+        })
+        .await;
         match admission {
             Ok(Ok(permit)) => budget.set_safety(permit),
-            error => { let error = match error { Ok(Err(error)) => error, _ => crate::proxy::pipeline::admission::AdmissionError::unavailable() }; let mut event = error.body(); event["type"] = json!("error"); let _ = socket.send(Message::Text(event.to_string())).await; continue; }
+            error => {
+                let error = match error {
+                    Ok(Err(error)) => error,
+                    _ => crate::proxy::pipeline::admission::AdmissionError::unavailable(),
+                };
+                let mut event = error.body();
+                event["type"] = json!("error");
+                let _ = socket.send(Message::Text(event.to_string())).await;
+                continue;
+            }
         }
         crate::proxy::monitor::scope_upstream_work(
             capture,

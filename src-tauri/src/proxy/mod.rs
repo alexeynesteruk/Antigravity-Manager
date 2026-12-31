@@ -4,9 +4,9 @@
 pub mod config;
 pub mod project_resolver;
 pub mod security;
-pub mod tls;
 pub mod server;
 pub mod session_bindings;
+pub mod tls;
 pub mod token_manager;
 
 // 新架构模块

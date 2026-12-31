@@ -2177,7 +2177,10 @@ pub async fn handle_messages(
         {
             Ok(r) => r,
             Err(e) => {
-                if let Some(response) = crate::proxy::pipeline::admission::response_from_encoded(&e) { return response; }
+                if let Some(response) = crate::proxy::pipeline::admission::response_from_encoded(&e)
+                {
+                    return response;
+                }
                 last_error = e.clone();
                 // 终态（首字节 / 上传 / 全局预算 / 重放上限）都不是账号故障：
                 // 不冷却、不跨账号重放；判定、状态码与观测统一由 pipeline::terminal 给出。

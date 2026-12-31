@@ -491,7 +491,10 @@ pub async fn handle_generate(
         {
             Ok(r) => r,
             Err(e) => {
-                if let Some(response) = crate::proxy::pipeline::admission::response_from_encoded(&e) { return Ok(response); }
+                if let Some(response) = crate::proxy::pipeline::admission::response_from_encoded(&e)
+                {
+                    return Ok(response);
+                }
                 last_error = e.clone();
                 drop(image_permit.take());
                 // 终态（首字节 / 上传 / 全局预算 / 重放上限）都不是账号故障：

@@ -334,7 +334,12 @@ mod tests {
             admin_password: Some("admin-password".into()),
             allow_lan_access: false,
             tls_network_exposed: false,
-            listener_authorities: crate::proxy::middleware::cors::listener_authorities("127.0.0.1", 8045, None).unwrap(),
+            listener_authorities: crate::proxy::middleware::cors::listener_authorities(
+                "127.0.0.1",
+                8045,
+                None,
+            )
+            .unwrap(),
             port: 8045,
             security_monitor: Default::default(),
         }))
@@ -428,7 +433,12 @@ mod tests {
             admin_password: Some("admin123".to_string()),
             allow_lan_access: true,
             tls_network_exposed: false,
-            listener_authorities: crate::proxy::middleware::cors::listener_authorities("127.0.0.1", 8045, None).unwrap(),
+            listener_authorities: crate::proxy::middleware::cors::listener_authorities(
+                "127.0.0.1",
+                8045,
+                None,
+            )
+            .unwrap(),
             port: 8045,
             security_monitor: crate::proxy::config::SecurityMonitorConfig::default(),
         }));
@@ -460,7 +470,12 @@ mod tests {
             admin_password: None,
             allow_lan_access: true,
             tls_network_exposed: false,
-            listener_authorities: crate::proxy::middleware::cors::listener_authorities("127.0.0.1", 8045, None).unwrap(),
+            listener_authorities: crate::proxy::middleware::cors::listener_authorities(
+                "127.0.0.1",
+                8045,
+                None,
+            )
+            .unwrap(),
             port: 8045,
             security_monitor: crate::proxy::config::SecurityMonitorConfig::default(),
         }));
@@ -779,7 +794,12 @@ mod tests {
             admin_password: None,
             allow_lan_access: true,
             tls_network_exposed: false,
-            listener_authorities: crate::proxy::middleware::cors::listener_authorities("127.0.0.1", 8045, None).unwrap(),
+            listener_authorities: crate::proxy::middleware::cors::listener_authorities(
+                "127.0.0.1",
+                8045,
+                None,
+            )
+            .unwrap(),
             port: 8045,
             security_monitor: crate::proxy::config::SecurityMonitorConfig::default(),
         }));

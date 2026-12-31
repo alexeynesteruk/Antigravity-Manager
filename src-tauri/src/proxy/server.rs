@@ -502,7 +502,9 @@ impl AxumServer {
     }
 
     pub async fn update_security(&self, config: &crate::proxy::config::ProxyConfig) {
-        if let Ok(safety) = self.token_manager.safety_controller() { safety.configure(config.account_safety.clone()); }
+        if let Ok(safety) = self.token_manager.safety_controller() {
+            safety.configure(config.account_safety.clone());
+        }
         let mut sec = self.security_state.write().await;
         sec.update_from_proxy_config(config);
         tracing::info!("反代服务安全配置已热更新");
@@ -562,19 +564,42 @@ impl AxumServer {
         // Validate identity and bind both transports before starting background work.
         let tls_options = tls_config.clone();
         let acceptor = tokio::task::spawn_blocking(move || tls_options.acceptor(port))
-            .await.map_err(|_| "HTTPS identity loading task failed".to_string())??;
-        let http_host = if acceptor.is_some() { "127.0.0.1" } else { host.as_str() };
+            .await
+            .map_err(|_| "HTTPS identity loading task failed".to_string())??;
+        let http_host = if acceptor.is_some() {
+            "127.0.0.1"
+        } else {
+            host.as_str()
+        };
         let listener = bind_tcp_listener(http_host, port)?;
-        let https_listener = if acceptor.is_some() { Some(bind_tcp_listener(&host, tls_config.port)?) } else { None };
+        let https_listener = if acceptor.is_some() {
+            Some(bind_tcp_listener(&host, tls_config.port)?)
+        } else {
+            None
+        };
         crate::proxy::middleware::cors::configured_trusted_hosts(
             &security_config.security_monitor.trusted_hosts,
         )?;
-        security_config.listener_authorities = crate::proxy::middleware::cors::listener_authorities(
-            http_host, listener.local_addr().map_err(|_| "Cannot resolve HTTP listener")?.port(),
-            if let Some(listener) = &https_listener {
-                Some((host.as_str(), listener.local_addr().map_err(|_| "Cannot resolve HTTPS listener")?.port(), tls_config.advertised_host.as_deref()))
-            } else { None },
-        )?;
+        security_config.listener_authorities =
+            crate::proxy::middleware::cors::listener_authorities(
+                http_host,
+                listener
+                    .local_addr()
+                    .map_err(|_| "Cannot resolve HTTP listener")?
+                    .port(),
+                if let Some(listener) = &https_listener {
+                    Some((
+                        host.as_str(),
+                        listener
+                            .local_addr()
+                            .map_err(|_| "Cannot resolve HTTPS listener")?
+                            .port(),
+                        tls_config.advertised_host.as_deref(),
+                    ))
+                } else {
+                    None
+                },
+            )?;
         let https_base_url = tls_config.base_url(&host);
         let local_base_url = crate::proxy::config::ProxyConfig::base_url_for_bind(http_host, port);
         let custom_mapping_state = Arc::new(tokio::sync::RwLock::new(custom_mapping));
@@ -788,7 +813,10 @@ impl AxumServer {
                 crate::proxy::middleware::request_body::validate_decoded_body,
             ))
             .layer(tower_http::decompression::RequestDecompressionLayer::new())
-            .layer(axum::middleware::from_fn_with_state(state.clone(), crate::proxy::middleware::admission::admission_middleware))
+            .layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                crate::proxy::middleware::admission::admission_middleware,
+            ))
             .layer(axum::middleware::from_fn_with_state(
                 state.clone(),
                 auth_middleware,
@@ -817,7 +845,10 @@ impl AxumServer {
             .route("/accounts/current", get(admin_get_current_account))
             .route("/accounts/switch", post(admin_switch_account))
             .route("/accounts/refresh", post(admin_refresh_all_quotas))
-            .route("/accounts/refresh-automatic", post(admin_refresh_all_quotas_automatically))
+            .route(
+                "/accounts/refresh-automatic",
+                post(admin_refresh_all_quotas_automatically),
+            )
             .route("/accounts/:accountId", delete(admin_delete_account))
             .route(
                 "/accounts/:accountId/concurrency",
@@ -926,8 +957,14 @@ impl AxumServer {
             .route("/proxy/droid/config", post(admin_get_droid_config_content))
             .route("/proxy/status", get(admin_get_proxy_status))
             .route("/proxy/account-safety", get(admin_get_account_safety))
-            .route("/proxy/account-safety/resume", post(admin_resume_account_safety))
-            .route("/proxy/account-safety/halt", post(admin_halt_account_safety))
+            .route(
+                "/proxy/account-safety/resume",
+                post(admin_resume_account_safety),
+            )
+            .route(
+                "/proxy/account-safety/halt",
+                post(admin_halt_account_safety),
+            )
             .route("/proxy/pool/config", get(admin_get_proxy_pool_config))
             .route("/proxy/pool/bindings", get(admin_get_all_account_bindings))
             .route("/proxy/pool/bind", post(admin_bind_account_proxy))
@@ -1046,7 +1083,10 @@ impl AxumServer {
             .route("/accounts/export", post(admin_export_accounts))
             .route("/accounts/reorder", post(admin_reorder_accounts))
             .route("/accounts/:accountId/quota", get(admin_fetch_account_quota))
-            .route("/accounts/:accountId/quota/automatic", get(admin_fetch_account_quota_automatically))
+            .route(
+                "/accounts/:accountId/quota/automatic",
+                get(admin_fetch_account_quota_automatically),
+            )
             .route(
                 "/accounts/:accountId/toggle-proxy",
                 post(admin_toggle_proxy_status),
@@ -1217,7 +1257,9 @@ impl AxumServer {
         ));
 
         tracing::info!("Gateway HTTP listening at {}", state.listener_base_url);
-        if let Some(url) = &https_base_url { tracing::info!("Gateway HTTPS listening at {url}"); }
+        if let Some(url) = &https_base_url {
+            tracing::info!("Gateway HTTPS listening at {url}");
+        }
 
         let cancel_token = tokio_util::sync::CancellationToken::new();
 
@@ -1243,9 +1285,15 @@ impl AxumServer {
         let server_cancel_token = cancel_token.clone();
         // 在新任务中启动服务器
         let handle = tokio::spawn(async move {
-            let plain = crate::proxy::tls::serve_listener(listener, None, app.clone(), server_cancel_token.clone());
+            let plain = crate::proxy::tls::serve_listener(
+                listener,
+                None,
+                app.clone(),
+                server_cancel_token.clone(),
+            );
             if let Some(listener) = https_listener {
-                let secure = crate::proxy::tls::serve_listener(listener, acceptor, app, server_cancel_token);
+                let secure =
+                    crate::proxy::tls::serve_listener(listener, acceptor, app, server_cancel_token);
                 tokio::join!(plain, secure);
             } else {
                 plain.await;
@@ -1834,19 +1882,29 @@ async fn admin_refresh_all_quotas() -> Result<impl IntoResponse, (StatusCode, Js
 }
 
 async fn admin_refresh_all_quotas_automatically() -> Response {
-    let context=match crate::proxy::pipeline::admission::automatic_context().await {
-        Ok(context)=>context,
-        Err(error)=>return crate::proxy::pipeline::admission::response_from_encoded(&error).unwrap_or_else(||(StatusCode::INTERNAL_SERVER_ERROR,error).into_response()),
+    let context = match crate::proxy::pipeline::admission::automatic_context().await {
+        Ok(context) => context,
+        Err(error) => {
+            return crate::proxy::pipeline::admission::response_from_encoded(&error)
+                .unwrap_or_else(|| (StatusCode::INTERNAL_SERVER_ERROR, error).into_response())
+        }
     };
-    crate::proxy::pipeline::budget::scope(context,admin_refresh_all_quotas()).await.into_response()
+    crate::proxy::pipeline::budget::scope(context, admin_refresh_all_quotas())
+        .await
+        .into_response()
 }
 
-async fn admin_fetch_account_quota_automatically(Path(account_id):Path<String>) -> Response {
-    let context=match crate::proxy::pipeline::admission::automatic_context().await {
-        Ok(context)=>context,
-        Err(error)=>return crate::proxy::pipeline::admission::response_from_encoded(&error).unwrap_or_else(||(StatusCode::INTERNAL_SERVER_ERROR,error).into_response()),
+async fn admin_fetch_account_quota_automatically(Path(account_id): Path<String>) -> Response {
+    let context = match crate::proxy::pipeline::admission::automatic_context().await {
+        Ok(context) => context,
+        Err(error) => {
+            return crate::proxy::pipeline::admission::response_from_encoded(&error)
+                .unwrap_or_else(|| (StatusCode::INTERNAL_SERVER_ERROR, error).into_response())
+        }
     };
-    crate::proxy::pipeline::budget::scope(context,admin_fetch_account_quota(Path(account_id))).await.into_response()
+    crate::proxy::pipeline::budget::scope(context, admin_fetch_account_quota(Path(account_id)))
+        .await
+        .into_response()
 }
 
 #[cfg(test)]
@@ -1855,26 +1913,64 @@ mod account_safety_automatic_refresh_tests {
     use tower::ServiceExt;
 
     #[tokio::test]
-    async fn automatic_refresh_is_stopped_before_credential_loading_and_manual_management_remains_available() {
-        let _data=crate::proxy::monitor::prompt_log_tests::TestDataDir::new();
+    async fn automatic_refresh_is_stopped_before_credential_loading_and_manual_management_remains_available(
+    ) {
+        let _data = crate::proxy::monitor::prompt_log_tests::TestDataDir::new();
         crate::modules::config::save_app_config(&crate::models::AppConfig::default()).unwrap();
-        let safety=crate::proxy::pipeline::admission::global_controller().unwrap();
+        let safety = crate::proxy::pipeline::admission::global_controller().unwrap();
         safety.halt("OPERATOR_STOP").unwrap();
-        let app=Router::new()
-            .route("/api/accounts/refresh-automatic",post(admin_refresh_all_quotas_automatically))
-            .route("/api/accounts/:accountId/quota/automatic",get(admin_fetch_account_quota_automatically))
-            .route("/api/config",get(admin_get_config));
-        for (method,path) in [(axum::http::Method::POST,"/api/accounts/refresh-automatic"),(axum::http::Method::GET,"/api/accounts/nonexistent/quota/automatic")] {
-            let response=app.clone().oneshot(axum::http::Request::builder().method(method).uri(path).body(axum::body::Body::empty()).unwrap()).await.unwrap();
-            assert_eq!(response.status(),StatusCode::BAD_REQUEST);
-            let bytes=axum::body::to_bytes(response.into_body(),65536).await.unwrap();
-            let body:serde_json::Value=serde_json::from_slice(&bytes).unwrap();
-            assert_eq!(body["error"]["code"],"GATEWAY_EMERGENCY_STOP");
+        let app = Router::new()
+            .route(
+                "/api/accounts/refresh-automatic",
+                post(admin_refresh_all_quotas_automatically),
+            )
+            .route(
+                "/api/accounts/:accountId/quota/automatic",
+                get(admin_fetch_account_quota_automatically),
+            )
+            .route("/api/config", get(admin_get_config));
+        for (method, path) in [
+            (axum::http::Method::POST, "/api/accounts/refresh-automatic"),
+            (
+                axum::http::Method::GET,
+                "/api/accounts/nonexistent/quota/automatic",
+            ),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .method(method)
+                        .uri(path)
+                        .body(axum::body::Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            let bytes = axum::body::to_bytes(response.into_body(), 65536)
+                .await
+                .unwrap();
+            let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["error"]["code"], "GATEWAY_EMERGENCY_STOP");
         }
-        let response=app.oneshot(axum::http::Request::builder().uri("/api/config").body(axum::body::Body::empty()).unwrap()).await.unwrap();
-        assert_eq!(response.status(),StatusCode::OK);
-        assert!(safety.status().unwrap().halted,"management reads never acknowledge the stop");
-        safety.resume(safety.status().unwrap().generation,true).unwrap();
+        let response = app
+            .oneshot(
+                axum::http::Request::builder()
+                    .uri("/api/config")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(
+            safety.status().unwrap().halted,
+            "management reads never acknowledge the stop"
+        );
+        safety
+            .resume(safety.status().unwrap().generation, true)
+            .unwrap();
     }
 }
 
@@ -2117,10 +2213,12 @@ async fn admin_save_config(
     Json(payload): Json<SaveConfigWrapper>,
 ) -> Result<impl IntoResponse, (StatusCode, Json<ErrorResponse>)> {
     let new_config = payload.config;
-    let safety = state
-        .token_manager
-        .safety_controller()
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, Json(ErrorResponse { error })))?;
+    let safety = state.token_manager.safety_controller().map_err(|error| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ErrorResponse { error }),
+        )
+    })?;
     // 1. 持久化
     config::save_app_config(&new_config).map_err(|e| {
         (
@@ -2425,19 +2523,44 @@ async fn admin_generate_api_key() -> impl IntoResponse {
     Json(new_key)
 }
 
-async fn admin_get_account_safety(State(state): State<AppState>) -> Result<Json<crate::proxy::pipeline::admission::SafetyStatus>, (StatusCode, String)> {
-    state.token_manager.safety_controller().and_then(|safety| safety.status()).map(Json).map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR,error))
+async fn admin_get_account_safety(
+    State(state): State<AppState>,
+) -> Result<Json<crate::proxy::pipeline::admission::SafetyStatus>, (StatusCode, String)> {
+    state
+        .token_manager
+        .safety_controller()
+        .and_then(|safety| safety.status())
+        .map(Json)
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }
 
 #[derive(Deserialize)]
-struct SafetyResume { generation: u64, acknowledged: bool }
-
-async fn admin_resume_account_safety(State(state): State<AppState>, Json(payload): Json<SafetyResume>) -> Result<Json<crate::proxy::pipeline::admission::SafetyStatus>, (StatusCode,String)> {
-    state.token_manager.safety_controller().and_then(|safety| safety.resume(payload.generation,payload.acknowledged)).map(Json).map_err(|error| (StatusCode::CONFLICT,error))
+struct SafetyResume {
+    generation: u64,
+    acknowledged: bool,
 }
 
-async fn admin_halt_account_safety(State(state): State<AppState>) -> Result<StatusCode,(StatusCode,String)> {
-    state.token_manager.safety_controller().and_then(|safety| safety.halt("OPERATOR_STOP")).map(|_| StatusCode::OK).map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR,error))
+async fn admin_resume_account_safety(
+    State(state): State<AppState>,
+    Json(payload): Json<SafetyResume>,
+) -> Result<Json<crate::proxy::pipeline::admission::SafetyStatus>, (StatusCode, String)> {
+    state
+        .token_manager
+        .safety_controller()
+        .and_then(|safety| safety.resume(payload.generation, payload.acknowledged))
+        .map(Json)
+        .map_err(|error| (StatusCode::CONFLICT, error))
+}
+
+async fn admin_halt_account_safety(
+    State(state): State<AppState>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    state
+        .token_manager
+        .safety_controller()
+        .and_then(|safety| safety.halt("OPERATOR_STOP"))
+        .map(|_| StatusCode::OK)
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))
 }
 
 async fn admin_clear_proxy_session_bindings(State(state): State<AppState>) -> impl IntoResponse {
@@ -2783,13 +2906,13 @@ async fn admin_test_model(
 
     let client = crate::utils::http::internal_loopback_client(std::time::Duration::from_secs(60))
         .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ErrorResponse {
-                    error: format!("创建客户端失败: {}", e),
-                }),
-            )
-        })?;
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ErrorResponse {
+                error: format!("创建客户端失败: {}", e),
+            }),
+        )
+    })?;
 
     let resp = client
         .post(&warmup_url)
@@ -2916,10 +3039,12 @@ async fn admin_list_user_tokens() -> Result<impl IntoResponse, (StatusCode, Json
     Ok(Json(tokens))
 }
 
-async fn admin_reveal_user_token(Path(id): Path<String>) -> Result<impl IntoResponse, (StatusCode, Json<ErrorResponse>)> {
-    let key = crate::commands::user_token::reveal_user_token(id).await.map_err(|error| (
-        StatusCode::BAD_REQUEST, Json(ErrorResponse { error })
-    ))?;
+async fn admin_reveal_user_token(
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, (StatusCode, Json<ErrorResponse>)> {
+    let key = crate::commands::user_token::reveal_user_token(id)
+        .await
+        .map_err(|error| (StatusCode::BAD_REQUEST, Json(ErrorResponse { error })))?;
     Ok(([("Cache-Control", "no-store")], Json(key)))
 }
 
@@ -5441,7 +5566,10 @@ pub(crate) mod config_reload_tests {
 
         let result = admin_save_config(State(state), Json(SaveConfigWrapper { config })).await;
         assert!(result.is_err());
-        assert_eq!(controller.config().unwrap().client_requests_per_minute, previous);
+        assert_eq!(
+            controller.config().unwrap().client_requests_per_minute,
+            previous
+        );
     }
 
     #[tokio::test]
@@ -5481,7 +5609,11 @@ pub(crate) mod config_reload_tests {
         let safety = state.token_manager.safety_controller().unwrap();
         assert_eq!(
             safety.config().unwrap().client_requests_per_minute,
-            config.proxy.account_safety.effective().client_requests_per_minute
+            config
+                .proxy
+                .account_safety
+                .effective()
+                .client_requests_per_minute
         );
         assert!(*state.only_raw_quota_models.read().await);
         assert!(state.debug_logging.read().await.enabled);

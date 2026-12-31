@@ -939,7 +939,8 @@ pub(crate) fn account_reference_at(path: &Path) -> Result<Option<VaultRef>, Stri
     match std::fs::read(path) {
         Ok(raw) => {
             let mut parser = serde_json::Deserializer::from_slice(&raw);
-            let document = Value::deserialize(&mut parser).map_err(|_| "Invalid account metadata")?;
+            let document =
+                Value::deserialize(&mut parser).map_err(|_| "Invalid account metadata")?;
             let reference = reference(&document)?;
             if let Some(reference) = &reference {
                 validate_reference(ACCOUNT_SCOPE, reference)?;

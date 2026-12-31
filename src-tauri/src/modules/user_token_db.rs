@@ -1155,15 +1155,31 @@ mod tests {
     #[test]
     fn missing_vault_reference_never_turns_a_database_hash_into_a_bearer_key() {
         let _data = crate::proxy::monitor::prompt_log_tests::TestDataDir::new();
-        init_db().unwrap(); let token=admission_fixture(0); let mut conn=connect_db().unwrap();
-        let (digest, reference):(String,String)=conn.query_row("SELECT token,credential_store_ref FROM user_tokens WHERE id=?1",[&token.id],|row|Ok((row.get(0)?,row.get(1)?))).unwrap();
-        conn.execute("UPDATE user_tokens SET credential_store_ref=NULL WHERE id=?1",[&token.id]).unwrap();
+        init_db().unwrap();
+        let token = admission_fixture(0);
+        let mut conn = connect_db().unwrap();
+        let (digest, reference): (String, String) = conn
+            .query_row(
+                "SELECT token,credential_store_ref FROM user_tokens WHERE id=?1",
+                [&token.id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        conn.execute(
+            "UPDATE user_tokens SET credential_store_ref=NULL WHERE id=?1",
+            [&token.id],
+        )
+        .unwrap();
         assert!(migrate_legacy_device_keys(&mut conn).is_err());
-        for value in [&digest,&token.token] {
-            assert!(matches!(admit_token(value,"192.0.2.1").unwrap(),TokenAdmission::Rejected(_)));
+        for value in [&digest, &token.token] {
+            assert!(matches!(
+                admit_token(value, "192.0.2.1").unwrap(),
+                TokenAdmission::Rejected(_)
+            ));
             assert!(get_token_by_value(value).unwrap().is_none());
         }
-        credential_store::delete(DEVICE_KEY_SCOPE,&serde_json::from_str(&reference).unwrap()).unwrap();
+        credential_store::delete(DEVICE_KEY_SCOPE, &serde_json::from_str(&reference).unwrap())
+            .unwrap();
     }
 
     #[test]
@@ -1272,7 +1288,10 @@ mod tests {
         ));
         assert_eq!(migrate_legacy_device_keys(&mut conn).unwrap(), 1);
         assert_eq!(reveal_token("rollback-device").unwrap(), original);
-        assert!(matches!(admit_token(original,"192.0.2.1").unwrap(),TokenAdmission::Admitted(_)));
+        assert!(matches!(
+            admit_token(original, "192.0.2.1").unwrap(),
+            TokenAdmission::Admitted(_)
+        ));
     }
 
     #[test]

@@ -431,7 +431,12 @@ pub async fn handle_warmup(
         .await;
 
     // 如果流式请求失败，尝试非流式请求
-    if result.as_ref().err().is_some_and(|error| crate::proxy::pipeline::admission::error_from_encoded(error).is_none()) && !prefer_non_stream {
+    if result
+        .as_ref()
+        .err()
+        .is_some_and(|error| crate::proxy::pipeline::admission::error_from_encoded(error).is_none())
+        && !prefer_non_stream
+    {
         result = state
             .upstream
             .call_v1_internal(
@@ -571,9 +576,25 @@ pub async fn handle_warmup(
                     .into_response()
             } else {
                 let error_text = response.text().await.unwrap_or_default();
-                if let Some(attention) = crate::proxy::pipeline::account_safety::AccountAttention::classify(status_code,&error_text) {
-                    let saved = state.token_manager.hold_account_for_attention(&account_id,attention,&error_text).await.is_ok();
-                    return crate::proxy::pipeline::account_safety::AccountSafetyStop {account_id,upstream_status:status_code,attention:Some(attention),hold_persisted:saved,inspection_incomplete:false}.response();
+                if let Some(attention) =
+                    crate::proxy::pipeline::account_safety::AccountAttention::classify(
+                        status_code,
+                        &error_text,
+                    )
+                {
+                    let saved = state
+                        .token_manager
+                        .hold_account_for_attention(&account_id, attention, &error_text)
+                        .await
+                        .is_ok();
+                    return crate::proxy::pipeline::account_safety::AccountSafetyStop {
+                        account_id,
+                        upstream_status: status_code,
+                        attention: Some(attention),
+                        hold_persisted: saved,
+                        inspection_incomplete: false,
+                    }
+                    .response();
                 }
 
                 // 记录内部错误日志，让 error.log 抓到该问题
@@ -735,7 +756,9 @@ pub async fn handle_warmup(
             response
         }
         Err(e) => {
-            if let Some(response) = crate::proxy::pipeline::admission::response_from_encoded(&e) { return response; }
+            if let Some(response) = crate::proxy::pipeline::admission::response_from_encoded(&e) {
+                return response;
+            }
             // 关键：升级为 ERROR 级别，写入 error.log
             error!(
                 "[Warmup-API] ========== ERROR (non-server fault): {} / {} - {} ({}ms) ==========",
