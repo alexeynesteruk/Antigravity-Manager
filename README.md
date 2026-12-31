@@ -180,8 +180,9 @@ Download from [GitHub Releases](https://github.com/lbjlaq/Antigravity-Manager/re
 *   **Windows**: `.msi` or portable `.zip`
 *   **Linux**: `.deb` or `AppImage`
 
-### Option C: Docker Deployment (Recommended for NAS/Servers)
-If you prefer running in a containerized environment, we provide a native Docker image. This image supports the v4.0.3 Native Headless architecture, automatically hosts frontend static resources, and allows for direct browser-based management.
+### Option C: Docker deployment
+
+The examples use **upstream images**. Export a strong `API_KEY` and a separate `WEB_PASSWORD` before running them. For a new installation use a separate data directory. On upgrade, retain your existing volume and back up the data first. See the [fork build requirements](docker/README.md#credentials-and-local-builds) before building from this checkout.
 
 #### Option 1: Direct Run (Recommended)
 - **API_KEY**: Required. Used for AI request authentication.
@@ -189,14 +190,12 @@ If you prefer running in a containerized environment, we provide a native Docker
 
 ```bash
 docker run -d --name antigravity-manager \
-  -p 8045:8045 \
-  -e API_KEY=sk-your-api-key \
-  -e WEB_PASSWORD=your-login-password \
+  -p 127.0.0.1:8045:8045 \
+  -e API_KEY \
+  -e WEB_PASSWORD \
   -e ABV_MAX_BODY_SIZE=104857600 \
-  -v ~/.antigravity_tools:/root/.antigravity_tools \
+  -v ~/.antigravity_tools-upstream:/root/.antigravity_tools \
   lbjlaq/antigravity-manager:latest
-
-# Forgot keys? Run `docker logs antigravity-manager` or `grep -E '"api_key"|"admin_password"' ~/.antigravity_tools/gui_config.json`
 ```
 
 ### Option D: Android Termux Native Deployment (ARM64 Headless)
@@ -222,11 +221,11 @@ antigravity-server --no-web
 > 
 > # Run Beta container
 > docker run -d --name antigravity-manager-beta \
->   -p 8045:8045 \
->   -e API_KEY=sk-your-api-key \
->   -e WEB_PASSWORD=your-login-password \
+>   -p 127.0.0.1:8045:8045 \
+>   -e API_KEY \
+>   -e WEB_PASSWORD \
 >   -e ABV_MAX_BODY_SIZE=104857600 \
->   -v ~/.antigravity_tools:/root/.antigravity_tools \
+>   -v ~/.antigravity_tools-upstream:/root/.antigravity_tools \
 >   lbjlaq/antigravity-manager:v4.8.2-beta.0
 > ```
 > View all published Beta tags on [Docker Hub Tags](https://hub.docker.com/r/lbjlaq/antigravity-manager/tags). If you wish to run the unreleased bleeding-edge `beta` branch directly, build locally: `docker build -t lbjlaq/antigravity-manager:beta -f docker/Dockerfile .`.
@@ -239,23 +238,17 @@ antigravity-server --no-web
     - **Web Login**: **Must** use `WEB_PASSWORD`. Using API Key will be rejected (more secure).
     - **API Calls**: Continue to use `API_KEY`. This allows you to share the API Key with team members while keeping the password for administrative access only.
 
-#### 🆙 Upgrade Guide for Older Versions
-If you are upgrading from v4.0.1 or earlier, your installation won't have a `WEB_PASSWORD` set by default. You can add one using any of these methods:
-1.  **Web UI (Recommended)**: Log in using your existing `API_KEY`, go to the **API Proxy Settings** page, find the **Web UI Management Password** section below the API Key, set your new password, and save.
-2.  **Environment Variable (Docker)**: Stop the old container and start the new one with the added parameter `-e WEB_PASSWORD=your_new_password`. **Note: Environment variables have the highest priority and will override any changes in the UI.**
-3.  **Config File (Persistent)**: Directly edit `~/.antigravity_tools/gui_config.json` and add/modify `"admin_password": "your_new_password"` inside the `proxy` object.
-    - *Note: `WEB_PASSWORD` is the environment variable name, while `admin_password` is the JSON key in the config file.*
+#### Recovering access
 
-> [!TIP]
-> **Priority Logic**:
-> - **Environment Variable** (`WEB_PASSWORD`) has the highest priority. If set, the application will always use it and ignore values in the configuration file.
-> - **Configuration File** (`gui_config.json`) is used for persistent storage. When you change the password via Web UI and save, it is written here.
-> - **Fallback**: If neither is set, it falls back to `API_KEY`; if even `API_KEY` is missing, a random one is generated.
+If you lose a password, rotate it in the deployment environment and recreate the container with its existing volume. This fork logs credential status only and stores managed secrets in the OS credential store. Preserve that store during upgrades. Editing plaintext fields in `gui_config.json` cannot restore a missing credential.
 
 #### Option 2: Use Docker Compose
-1. Enter the `docker` directory and start the service:
+
+Set `API_KEY` and preferably `WEB_PASSWORD` in the shell or a private `docker/.env`. Compose rejects a missing or empty API key. The base file uses host networking.
+
 ```bash
 cd docker
+docker compose config -q
 docker compose up -d
 ```
 > **Log rotation**: Compose limits JSON logs to `100m` per file and keeps `3` files by default to prevent unbounded growth.
@@ -585,7 +578,7 @@ This project has referenced or learned from the ideas or code of the following e
 </details>
 
 *   **License**: **CC BY-NC-SA 4.0**. Strictly for non-commercial use.
-*   **Security**: All account data is encrypted and stored locally in a SQLite database. Data never leaves your device unless sync is enabled.
+*   **Security**: This fork keeps managed OAuth credentials in the OS credential store. Account metadata and operational logs remain in local files and SQLite databases. Protect backups and explicit exports. Authentication and model requests contact the configured providers.
 
 ---
 

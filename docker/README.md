@@ -1,12 +1,18 @@
 # 🐋 Antigravity Manager Native Docker Deployment Guide
 
-This directory contains the native headless Docker deployment for Antigravity Manager. It supports the full Web management UI, API reverse proxy, and data persistence, with no need for a complicated VNC or desktop environment.
+## Credentials and local builds
+
+The prebuilt `lbjlaq/antigravity-manager` images come from upstream. Use a separate data directory for a new installation. Keep the original volume when upgrading an existing installation.
+
+**This fork needs a native credential store, including in headless mode.** Linux requires `secret-tool`, a reachable user D-Bus session and an unlocked Secret Service collection. The stock Dockerfiles do not provision them. Use a host with these prerequisites or provision a dedicated service and persistent keyring before running a local image. Back up the data and protect the keyring before migrating. Startup loads protected credentials before applying environment overrides.
+
+Export a strong `API_KEY` and a separate `WEB_PASSWORD` before using the commands below. For Compose, you can instead fill in a private `docker/.env` using [the example](.env.example). Restrict access to the file. Compose requires a nonempty API key and forwards both variables. Existing deployments that relied on the old example keys must rotate them and update their clients. Use `docker compose config -q` to check the configuration without printing secrets.
 
 ## 🆕 New Deployment Option (Reuse a Locally Built Frontend)
 Suited to scenarios where "the frontend rarely changes, the backend changes often". The idea is to build `dist/` locally first; Docker then only compiles the backend and copies `dist/` directly, greatly shortening build time and reducing frontend build risk.
 
 **Steps**
-1. Generate the frontend static assets locally:
+1. Generate the frontend assets locally with Node.js 24, matching CI and the image builder.
 ```bash
 npm ci --legacy-peer-deps
 npm run build
@@ -31,11 +37,11 @@ docker compose -f docker/docker-compose.yml -f docker/docker-compose.localdist.y
 - Frontend changed: run `npm run build` locally again first, then rerun `build` + `up -d`
 
 **Git deployment reminder**
-- If the server does not build the frontend locally, make sure `dist/` has been committed to the repo (it has been removed from `.gitignore` in this version).
+- Git ignores `dist/`. Build it on the Docker host or transfer the generated directory to the repository root on that host before using the localdist override.
 
 ## 🚀 Quick Start
 
-### 1. Pull the Image Directly (Recommended)
+### 1. Pull an upstream image
 You can pull the pre-built image directly from Docker Hub and start it without fetching the source code:
 
 > [!IMPORTANT]
@@ -43,18 +49,18 @@ You can pull the pre-built image directly from Docker Hub and start it without f
 > *   **API Key**: set via `-e API_KEY=xxx`, used to authenticate all AI protocol API calls.
 > *   **Web admin password**: set via `-e WEB_PASSWORD=xxx`, used only for Web UI login.
 > *   **Default behavior**: if `WEB_PASSWORD` is not set, the system automatically falls back to using `API_KEY` as the login password. If neither is set, a random key is generated.
-> *   **How to view it**: run `docker logs antigravity-manager` and look for `Current API Key` or `Web UI Password`, or run `grep -E '"api_key"|"admin_password"' ~/.antigravity_tools/gui_config.json` to check.
+> *   **Lost password** — Rotate the secret in the deployment environment, then recreate the container with its original volume. This fork logs only credential status.
 
 ```bash
-# Start the container (replace your-secret-key with a strong key)
+# Pass the exported values without putting them in shell history
 docker run -d \
   --name antigravity-manager \
   --init \
-  -p 8045:8045 \
-  -e API_KEY=your-api-key \
-  -e WEB_PASSWORD=your-login-password \
+  -p 127.0.0.1:8045:8045 \
+  -e API_KEY \
+  -e WEB_PASSWORD \
   -e ABV_MAX_BODY_SIZE=104857600 \
-  -v ~/.antigravity_tools:/root/.antigravity_tools \
+  -v ~/.antigravity_tools-upstream:/root/.antigravity_tools \
   lbjlaq/antigravity-manager:latest
 ```
 
@@ -70,11 +76,11 @@ docker run -d \
 > # Run the Beta container (keep --init)
 > docker run -d --name antigravity-manager-beta \
 >   --init \
->   -p 8045:8045 \
->   -e API_KEY=your-api-key \
->   -e WEB_PASSWORD=your-login-password \
+>   -p 127.0.0.1:8045:8045 \
+>   -e API_KEY \
+>   -e WEB_PASSWORD \
 >   -e ABV_MAX_BODY_SIZE=104857600 \
->   -v ~/.antigravity_tools:/root/.antigravity_tools \
+>   -v ~/.antigravity_tools-upstream:/root/.antigravity_tools \
 >   lbjlaq/antigravity-manager:v4.8.2-beta.0
 > ```
 > For the complete list of version tags see [Docker Hub Tags](https://hub.docker.com/r/lbjlaq/antigravity-manager/tags). To run the latest un-tagged `beta` branch source, build locally: `docker build -t lbjlaq/antigravity-manager:beta -f docker/Dockerfile .`.
@@ -87,20 +93,15 @@ docker run -d \
     - **Web login**: `WEB_PASSWORD` **must** be used. Entering the API Key will now be rejected, keeping admin access and API access isolated.
     - **API calls**: continue using `API_KEY`. You can safely distribute the API Key to team members while keeping the password for admin use only.
 
-#### 🆙 Upgrading From an Older Version
-If you're upgrading from an older version, `WEB_PASSWORD` is not set by default. You can add it in one of these ways:
-1.  **Web UI (recommended)**: log in with the existing `API_KEY`, then set a new admin password on the **API Reverse Proxy** settings page.
-2.  **Environment variable**: stop the old container and add `-e WEB_PASSWORD=your-new-password` when starting the new one.
+#### Credential precedence in this fork
 
-> [!TIP]
-> **Priority Logic (Priority)**:
-> - The **environment variable** (`ABV_WEB_PASSWORD` / `WEB_PASSWORD`) has the highest priority. If it is set, the program always uses it, ignoring the value in the config file.
-> - The **config file** (`gui_config.json`) is used for persistent storage. When you change and save the password via the Web UI, the new password is written to this file (the JSON field name is `admin_password`).
-> - **Fallback**: if neither of the above is set, it falls back to `API_KEY`; if even `API_KEY` is not set, one is generated randomly.
+At startup, `ABV_API_KEY` and `ABV_WEB_PASSWORD` take precedence over the corresponding unprefixed variables. A nonblank override replaces the saved value and the server attempts to persist it in the native store. Removing the variable later does not undo a successful save. When no separate admin password is configured, the API key also permits Web UI access.
 
 ### 2. Using Docker Compose
-Run this in the `docker` directory:
+The base file uses host networking and defaults to loopback. The fork override publishes the host port on all interfaces. Limit access with your host firewall. Run these commands in the `docker` directory.
+
 ```bash
+docker compose config -q
 docker compose up -d
 ```
 
@@ -145,11 +146,11 @@ docker build --build-arg USE_MIRROR=true -t antigravity-manager:latest -f docker
 
 | Variable Name | Default | Description |
 | :--- | :--- | :--- |
-| `PORT` | `8045` | port the service listens on inside the container |
+| `PORT` | `8045` | Host port for the fork bridge override. The container port stays at 8045 |
 | `ABV_API_KEY` | - | **[Important]** the proxy API key. The key clients (e.g. Claude Code) must provide when accessing |
 | `ABV_WEB_PASSWORD` | - | **[Security]** the Web admin panel login password. Falls back to the API Key if not set |
 | `ABV_MAX_BODY_SIZE` | `104857600` | **[Performance]** maximum request body size limit (bytes). Default 100MB, used to resolve 413 errors on large image uploads |
-| `LOG_LEVEL` | `info` | log level (debug, info, warn, error) |
+| `RUST_LOG` | `info` | Logging filter. Compose also accepts `LOG_LEVEL` as a fallback |
 | `ABV_DIST_PATH` | `/app/dist` | path where frontend static assets are served from (already built into the Dockerfile) |
 | `ABV_PUBLIC_URL` | - | public URL used for remote OAuth callbacks (optional) |
 

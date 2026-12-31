@@ -12,8 +12,9 @@ services:
     volumes:
       - ~/.antigravity_tools:/root/.antigravity_tools
     environment:
-      - LOG_LEVEL=${LOG_LEVEL:-info}
-      - API_KEY=${API_KEY:-test}  # [Important] Set your own secret key; if not set, check the logs for a randomly generated one
+      - RUST_LOG=${RUST_LOG:-${LOG_LEVEL:-info}}
+      - API_KEY=${API_KEY:?Set API_KEY in the environment or a private .env file}
+      - WEB_PASSWORD=${WEB_PASSWORD:-}
       - ABV_BIND_LOCAL_ONLY=${ABV_BIND_LOCAL_ONLY:-true}  # Bind to 127.0.0.1 only
       - ABV_DATA_DIR=${ABV_DATA_DIR:-/root/.antigravity_tools}  # Container data directory; must match the volume target path above
     restart: unless-stopped

@@ -180,8 +180,9 @@ brew install --cask antigravity-tools
 *   **Windows**: `.msi` 或 便携版 `.zip`
 *   **Linux**: `.deb` 或 `AppImage`
 
-### 选项 C: Docker 部署 (推荐用于 NAS/服务器)
-如果您希望在容器化环境中运行，我们提供了原生的 Docker 镜像。该镜像内置了对 v4.0.2 原生 Headless 架构的支持，可自动托管前端静态资源，并通过浏览器直接进行管理。
+### 选项 C: Docker 部署
+
+以下示例使用**上游镜像**。请先在环境中设置高强度的 `API_KEY` 和独立的 `WEB_PASSWORD`。新安装请使用独立的数据目录，升级前请先备份并沿用现有挂载目录。从本分支构建前，请阅读[凭据存储要求](docker/README.md#credentials-and-local-builds)。
 
 #### 方式 1: 直接运行 (推荐)
 - **API_KEY**: 必填。用于所有协议的 AI 请求鉴权。
@@ -189,14 +190,12 @@ brew install --cask antigravity-tools
 
 ```bash
 docker run -d --name antigravity-manager \
-  -p 8045:8045 \
-  -e API_KEY=sk-your-api-key \
-  -e WEB_PASSWORD=your-login-password \
+  -p 127.0.0.1:8045:8045 \
+  -e API_KEY \
+  -e WEB_PASSWORD \
   -e ABV_MAX_BODY_SIZE=104857600 \
-  -v ~/.antigravity_tools:/root/.antigravity_tools \
+  -v ~/.antigravity_tools-upstream:/root/.antigravity_tools \
   lbjlaq/antigravity-manager:latest
-
-# 忘记密钥？执行 docker logs antigravity-manager 或 grep -E '"api_key"|"admin_password"' ~/.antigravity_tools/gui_config.json
 ```
 
 ### 选项 D: Android Termux 原生无容器部署 (ARM64 纯后端)
@@ -222,11 +221,11 @@ antigravity-server --no-web
 > 
 > # 运行 Beta 容器
 > docker run -d --name antigravity-manager-beta \
->   -p 8045:8045 \
->   -e API_KEY=sk-your-api-key \
->   -e WEB_PASSWORD=your-login-password \
+>   -p 127.0.0.1:8045:8045 \
+>   -e API_KEY \
+>   -e WEB_PASSWORD \
 >   -e ABV_MAX_BODY_SIZE=104857600 \
->   -v ~/.antigravity_tools:/root/.antigravity_tools \
+>   -v ~/.antigravity_tools-upstream:/root/.antigravity_tools \
 >   lbjlaq/antigravity-manager:v4.8.2-beta.0
 > ```
 > 查看所有已发布的 Beta 镜像：[Docker Hub Tags](https://hub.docker.com/r/lbjlaq/antigravity-manager/tags)；若需直接运行未发版 Tag 的最新 `beta` 分支源码，可在本地直接构建：`docker build -t lbjlaq/antigravity-manager:beta -f docker/Dockerfile .`。
@@ -239,23 +238,17 @@ antigravity-server --no-web
     - **Web 登录**：**必须**使用 `WEB_PASSWORD`，使用 API Key 将被拒绝（更安全）。
     - **API 调用**：统一使用 `API_KEY`。这样您可以将 API Key 分发给成员，而保留密码仅供管理员使用。
 
-#### 🆙 旧版本升级指引
-如果您是从 v4.0.1 及更早版本升级，系统默认未设置 `WEB_PASSWORD`。您可以通过以下任一方式设置：
-1.  **Web UI 界面 (推荐)**：使用原有 `API_KEY` 登录后，在 **API 反代设置** 页面手动设置并保存。新密码将持久化存储在 `gui_config.json` 中。
-2.  **环境变量 (Docker)**：在启动容器时增加 `-e WEB_PASSWORD=您的新密码`。**注意：环境变量具有最高优先级，将覆盖 UI 中的任何修改。**
-3.  **配置文件 (持久化)**：直接修改 `~/.antigravity_tools/gui_config.json`，在 `proxy` 对象中修改或添加 `"admin_password": "您的新密码"` 字段。
-    - *注：`WEB_PASSWORD` 是环境变量名，`admin_password` 是配置文件中的 JSON 键名。*
+#### 恢复访问
 
-> [!TIP]
-> **密码优先级逻辑 (Priority)**:
-> - **第一优先级 (环境变量)**: `ABV_WEB_PASSWORD` 或 `WEB_PASSWORD`。只要设置了环境变量，系统将始终使用它。
-> - **第二优先级 (配置文件)**: `gui_config.json` 中的 `admin_password` 字段。UI 的“保存”操作会更新此值。
-> - **保底回退 (向后兼容)**: 若上述均未设置，则回退使用 `API_KEY` 作为登录密码。
+忘记密码时，请在部署环境中更换密码并使用原数据卷重建容器。本分支的日志仅显示凭据的设置状态，受管密钥保存在系统凭据库中。升级时需保留凭据库，直接编辑 `gui_config.json` 中的明文字段无法恢复丢失的凭据。
 
 #### 方式 2: 使用 Docker Compose
-1. 进入项目的 `docker` 目录并启动服务：
+
+请在环境或私有的 `docker/.env` 文件中设置 `API_KEY`，建议另设 `WEB_PASSWORD`。密钥未设置或为空时，Compose 会拒绝启动。基础配置使用主机网络。
+
 ```bash
 cd docker
+docker compose config -q
 docker compose up -d
 ```
 > **日志轮转**: Compose 默认将 JSON 日志限制为单文件 `100m`、保留 `3` 个文件，避免日志无限增长。
@@ -586,7 +579,7 @@ response = client.chat.completions.create(
 </details>
 
 *   **版权许可**: 基于 **CC BY-NC-SA 4.0** 许可，**严禁任何形式的商业行为**。
-*   **安全声明**: 本应用所有账号数据加密存储于本地 SQLite 数据库，除非开启同步功能，否则数据绝不离开您的设备。
+*   **安全声明**: 本分支使用系统凭据库存储受管 OAuth 凭据。账号元数据和运行日志保存在本地文件及 SQLite 数据库中，请妥善保护备份和导出文件。认证和模型请求会连接已配置的服务提供商。
 
 ---
 
