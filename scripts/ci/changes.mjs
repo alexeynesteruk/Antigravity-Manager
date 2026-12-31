@@ -5,9 +5,10 @@ import { execFileSync } from 'node:child_process';
 // merge result on PRs and the entire before..after range on pushes. Unknown bases
 // deliberately run both validators rather than silently skipping verification.
 export function classify(paths) {
-  const shared = paths.some((p) => /^(?:\.github\/workflows\/ci\.yml|scripts\/ci\/|\.cargo\/|rust-toolchain(?:\.toml)?$)/.test(p));
+  // Rust embeds the frontend translations with include_str!.
+  const shared = paths.some((p) => /^(?:\.github\/workflows\/ci\.yml|scripts\/ci\/|src\/locales\/|\.cargo\/|rust-toolchain(?:\.toml)?$)/.test(p));
   return {
-    frontend: shared || paths.some((p) => /^(?:src\/|public\/|package(?:-lock)?\.json$|index\.html$|(?:tsconfig[^/]*|vite\.config[^/]*|tailwind\.config[^/]*|postcss\.config[^/]*)$|src-tauri\/icons\/)/.test(p)),
+    frontend: shared || paths.some((p) => /^(?:src\/|public\/|\.npmrc$|package(?:-lock)?\.json$|index\.html$|(?:tsconfig[^/]*|vite\.config[^/]*|tailwind\.config[^/]*|postcss\.config[^/]*)$|src-tauri\/icons\/)/.test(p)),
     backend: shared || paths.some((p) => p.startsWith('src-tauri/')),
   };
 }

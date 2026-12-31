@@ -42,6 +42,12 @@ test('path selection covers deletions, shared inputs, frontend assets and docs-o
   assert.deepEqual(classify(Array.from({ length: 350 }, (_, i) => `docs/${i}.md`).concat('src/App.tsx')), { frontend: true, backend: false });
 });
 
+test('npm config triggers installation and embedded locales also trigger Rust validation', () => {
+  assert.deepEqual(classify(['.npmrc']), { frontend: true, backend: false });
+  assert.deepEqual(classify(['src/locales/en.json']), { frontend: true, backend: true });
+  assert.deepEqual(classify(['docs/.npmrc', '.npmrc.example']), { frontend: false, backend: false });
+});
+
 test('unknown push bases and manual dispatch select both validators', (t) => {
   const dir = fixture(t);
   write(dir, 'event.json', { before: '0'.repeat(40) });
@@ -59,6 +65,7 @@ test('real Git diffs retain renamed source paths and classify additions, copies 
     { name: 'frontend moved to docs', source: 'src/App.tsx', destination: 'docs/App.tsx', frontend: true, backend: false },
     { name: 'backend moved to docs', source: 'src-tauri/src/lib.rs', destination: 'docs/lib.rs', frontend: false, backend: true },
     { name: 'rename within frontend', source: 'src/old.tsx', destination: 'src/new.tsx', frontend: true, backend: false },
+    { name: 'embedded locale moved to docs', source: 'src/locales/en.json', destination: 'docs/en.json', frontend: true, backend: true },
     { name: 'shared config moved to docs', source: '.cargo/config.toml', destination: 'docs/config.toml', frontend: true, backend: true },
     { name: 'frontend copied from docs', source: 'docs/component.tsx', destination: 'src/component.tsx', copy: true, frontend: true, backend: false },
     { name: 'backend added from docs', source: 'docs/lib.rs', destination: 'src-tauri/src/lib.rs', frontend: false, backend: true },
